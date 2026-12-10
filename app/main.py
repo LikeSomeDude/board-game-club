@@ -1,9 +1,11 @@
 """Создание приложения FastAPI."""
 
 import sqlite3
+from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.routes import router
 from app.services import OperationError
@@ -15,6 +17,13 @@ app = FastAPI(
     version="0.1.0",
 )
 app.include_router(router)
+WEB_DIR = Path(__file__).with_name("web")
+app.mount("/assets", StaticFiles(directory=WEB_DIR), name="assets")
+
+
+@app.get("/", include_in_schema=False)
+def club_page():
+    return FileResponse(WEB_DIR / "index.html")
 
 
 @app.exception_handler(OperationError)

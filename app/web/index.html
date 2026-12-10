@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Настольный клуб</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/assets/club.css">
+  <script src="/assets/club.js" defer></script>
+</head>
+<body>
+  <main>
+    <header class="page-header">
+      <h1>Настольный клуб</h1>
+      <a href="/docs">Документация API</a>
+    </header>
+
+    <section class="member-panel" aria-label="Выбор участника">
+      <label for="member">Участник клуба</label>
+      <select id="member" disabled>
+        <option value="">Загрузка участников…</option>
+      </select>
+    </section>
+    <div id="notice" role="status" hidden></div>
+    <button id="retry" class="secondary" type="button" hidden>Обновить данные</button>
+
+    <div class="workspace">
+      <section class="panel catalog" aria-labelledby="catalog-heading">
+        <h2 id="catalog-heading">Каталог игр</h2>
+        <label class="sr-only" for="search">Поиск по названию</label>
+        <input id="search" type="search" placeholder="Поиск по названию" disabled>
+        <ul id="games" class="game-list"></ul>
+        <p id="catalog-note" class="muted">Загрузка каталога…</p>
+        <template id="game-row">
+          <li>
+            <button type="button" class="game-button" aria-pressed="false">
+              <span class="game-text"><strong></strong><small class="queue"></small></span>
+              <span class="availability"></span>
+            </button>
+          </li>
+        </template>
+      </section>
+
+      <div class="operations">
+        <section class="panel" aria-labelledby="issue-heading">
+          <h2 id="issue-heading">Выдача игры</h2>
+          <p id="selected-game" class="selected-game">Выбери игру в каталоге</p>
+          <form id="issue-form">
+            <div class="fields">
+              <div>
+                <label for="copy">Свободный экземпляр</label>
+                <select id="copy" disabled required></select>
+              </div>
+              <div>
+                <label for="due">Вернуть до</label>
+                <input id="due" type="date" required>
+              </div>
+            </div>
+            <p id="issue-hint" class="muted"></p>
+            <button type="submit" id="issue" disabled>Выдать</button>
+          </form>
+        </section>
+
+        <section class="panel" aria-labelledby="loans-heading">
+          <h2 id="loans-heading">Игры на руках</h2>
+          <p class="muted" id="loans-note">Выбери участника, чтобы увидеть его выдачи.</p>
+          <ul id="loans" class="loan-list"></ul>
+          <template id="loan-row">
+            <li>
+              <div>
+                <strong></strong>
+                <small class="loan-details"></small>
+              </div>
+              <button type="button" class="secondary">Вернуть</button>
+            </li>
+          </template>
+        </section>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

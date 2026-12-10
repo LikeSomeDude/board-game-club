@@ -60,10 +60,21 @@ def add_copy(payload: schemas.CopyInput):
 
 
 @router.get("/copies", response_model=list[schemas.Copy], tags=["Каталог"])
-def list_copies(status: Literal["usable", "maintenance"] | None = None):
+def list_copies(status: Literal["usable", "maintenance"] | None = None, available_only: bool = False):
     with db.connect() as connection:
         return [dict(row) for row in connection.execute(
-            "SELECT * FROM copies WHERE (? IS NULL OR status = ?) ORDER BY id", (status, status)
+            """
+            SELECT c.* FROM copies AS c
+            WHERE (? IS NULL OR c.status = ?)
+              AND (NOT ? OR (
+                c.status = 'usable'
+                AND NOT EXISTS (
+                    SELECT 1 FROM loans AS l WHERE l.copy_id = c.id AND l.returned_on IS NULL
+                )
+              ))
+            ORDER BY c.id
+            """,
+            (status, status, available_only),
         )]
 
 
