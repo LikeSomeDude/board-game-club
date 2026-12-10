@@ -1,0 +1,50 @@
+<!ELEMENT specification (description, data, roles, api, technologies, testing, transactions)>
+<!ATTLIST specification version CDATA #REQUIRED
+                        status (pending-approval|approved) #REQUIRED>
+
+<!ELEMENT description (name, domain)>
+<!ELEMENT name (#PCDATA)>
+<!ELEMENT domain (#PCDATA)>
+
+<!ELEMENT data (entities, integrity)>
+<!ELEMENT entities (entity+)>
+<!ELEMENT entity (label, field+)>
+<!ATTLIST entity table ID #REQUIRED>
+<!ELEMENT label (#PCDATA)>
+<!ELEMENT field (constraint+)>
+<!ATTLIST field column CDATA #REQUIRED
+                type (integer|text|date|timestamp|enum) #REQUIRED
+                required (yes|no) #REQUIRED
+                references IDREF #IMPLIED>
+<!ELEMENT constraint (#PCDATA)>
+<!ELEMENT integrity (rule+)>
+<!ELEMENT rule (#PCDATA)>
+
+<!ELEMENT roles (role+)>
+<!ELEMENT role (name, responsibility, user-count)>
+<!ELEMENT responsibility (#PCDATA)>
+<!ELEMENT user-count (#PCDATA)>
+
+<!ELEMENT api (operation+, documentation)>
+<!ELEMENT operation (#PCDATA)>
+<!ATTLIST operation method (GET|POST|PATCH) #REQUIRED
+                    path CDATA #REQUIRED>
+<!ELEMENT documentation (#PCDATA)>
+
+<!ELEMENT technologies (language, framework, database, data-access, storage)>
+<!ELEMENT language (#PCDATA)>
+<!ELEMENT framework (#PCDATA)>
+<!ELEMENT database (#PCDATA)>
+<!ELEMENT data-access (#PCDATA)>
+<!ELEMENT storage (#PCDATA)>
+
+<!ELEMENT testing (test-data, scenario+)>
+<!ELEMENT test-data (#PCDATA)>
+<!ELEMENT scenario (action, expected)>
+<!ELEMENT action (#PCDATA)>
+<!ELEMENT expected (#PCDATA)>
+
+<!ELEMENT transactions (transaction+)>
+<!ELEMENT transaction (name, step+, on-error)>
+<!ELEMENT step (#PCDATA)>
+<!ELEMENT on-error (#PCDATA)>

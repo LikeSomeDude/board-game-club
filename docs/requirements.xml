@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE specification SYSTEM "requirements.dtd">
+<specification version="1.0" status="pending-approval">
+  <description>
+    <name>Учёт выдачи и бронирования настольных игр в студенческом клубе</name>
+    <domain>Сотрудник клуба ведёт каталог игр и физических экземпляров, регистрирует участников, оформляет бронирования, выдачу, возврат и обслуживание экземпляров. История выдач используется для отчётов о просрочках и популярности игр.</domain>
+  </description>
+  <data>
+    <entities>
+      <entity table="games">
+        <label>Игра</label>
+        <field column="id" type="integer" required="yes">
+          <constraint>Первичный ключ, уникальный в таблице.</constraint>
+        </field>
+        <field column="title" type="text" required="yes">
+          <constraint>Название содержит хотя бы один непробельный символ.</constraint>
+        </field>
+      </entity>
+      <entity table="copies">
+        <label>Экземпляр игры</label>
+        <field column="id" type="integer" required="yes">
+          <constraint>Первичный ключ, уникальный в таблице.</constraint>
+        </field>
+        <field column="game_id" type="integer" required="yes" references="games">
+          <constraint>Внешний ключ на существующую игру.</constraint>
+        </field>
+        <field column="inventory_number" type="text" required="yes">
+          <constraint>Уникальный инвентарный номер с хотя бы одним непробельным символом.</constraint>
+        </field>
+        <field column="status" type="enum" required="yes">
+          <constraint>Допустимые значения — usable (исправен) и maintenance (на обслуживании). По умолчанию — usable.</constraint>
+        </field>
+      </entity>
+      <entity table="members">
+        <label>Участник клуба</label>
+        <field column="id" type="integer" required="yes">
+          <constraint>Первичный ключ, уникальный в таблице.</constraint>
+        </field>
+        <field column="name" type="text" required="yes">
+          <constraint>Имя содержит хотя бы один непробельный символ. Имена могут совпадать.</constraint>
+        </field>
+      </entity>
+      <entity table="loans">
+        <label>Выдача</label>
+        <field column="id" type="integer" required="yes">
+          <constraint>Первичный ключ, уникальный в таблице.</constraint>
+        </field>
+        <field column="copy_id" type="integer" required="yes" references="copies">
+          <constraint>Внешний ключ на существующий экземпляр.</constraint>
+        </field>
+        <field column="member_id" type="integer" required="yes" references="members">
+          <constraint>Внешний ключ на существующего участника.</constraint>
+        </field>
+        <field column="issued_on" type="date" required="yes">
+          <constraint>Календарная дата выдачи в формате ГГГГ-ММ-ДД. API определяет её по локальной дате компьютера, на котором запущено приложение.</constraint>
+        </field>
+        <field column="due_on" type="date" required="yes">
+          <constraint>Плановая дата возврата в формате ГГГГ-ММ-ДД, не раньше даты выдачи.</constraint>
+        </field>
+        <field column="returned_on" type="date" required="no">
+          <constraint>NULL до возврата. После возврата содержит фактическую дату в формате ГГГГ-ММ-ДД, не раньше даты выдачи.</constraint>
+        </field>
+      </entity>
+      <entity table="reservations">
+        <label>Бронирование</label>
+        <field column="id" type="integer" required="yes">
+          <constraint>Первичный ключ, уникальный в таблице.</constraint>
+        </field>
+        <field column="game_id" type="integer" required="yes" references="games">
+          <constraint>Внешний ключ на существующую игру. Бронирование действует на любой подходящий экземпляр этой игры.</constraint>
+        </field>
+        <field column="member_id" type="integer" required="yes" references="members">
+          <constraint>Внешний ключ на существующего участника.</constraint>
+        </field>
+        <field column="created_at" type="timestamp" required="yes">
+          <constraint>Время создания устанавливает SQLite в UTC.</constraint>
+        </field>
+        <field column="status" type="enum" required="yes">
+          <constraint>Допустимые значения — queued (в очереди), fulfilled (выполнено) и cancelled (отменено). По умолчанию — queued.</constraint>
+        </field>
+      </entity>
+    </entities>
+    <integrity>
+      <rule>Все внешние ключи указывают на существующие записи.</rule>
+      <rule>У экземпляра может быть только одна открытая выдача. Выдача открыта, пока дата фактического возврата равна NULL.</rule>
+      <rule>Для выдачи экземпляр должен быть исправен и свободен. Перевод выданного экземпляра на обслуживание возможен после оформления возврата.</rule>
+      <rule>У участника может быть только одно активное бронирование на одну игру. Активным считается бронирование со статусом queued.</rule>
+      <rule>Очередь упорядочивается по времени создания, при совпадении времени — по идентификатору. При наличии очереди выдачу получает её первый участник. Отменённые и выполненные бронирования исключаются из активной очереди.</rule>
+      <rule>Открытая выдача считается просроченной со дня, следующего за сроком возврата.</rule>
+    </integrity>
+  </data>
+  <roles>
+    <role>
+      <name>Сотрудник клуба</name>
+      <responsibility>Ведёт каталог и список участников, оформляет бронирования, выдачи и возвраты, меняет состояние экземпляров и просматривает отчёты. Участники клуба обращаются к сотруднику.</responsibility>
+      <user-count>1–2 пользователя.</user-count>
+    </role>
+  </roles>
+  <api>
+    <operation method="GET" path="/games">Просмотр и поиск игр по названию. Для каждой игры возвращаются число исправных свободных экземпляров и длина очереди.</operation>
+    <operation method="POST" path="/games">Добавление игры.</operation>
+    <operation method="GET" path="/copies">Просмотр экземпляров с фильтром по состоянию.</operation>
+    <operation method="POST" path="/copies">Регистрация экземпляра по игре и инвентарному номеру.</operation>
+    <operation method="PATCH" path="/copies/{copy_id}">Перевод свободного экземпляра на обслуживание или возврат в оборот.</operation>
+    <operation method="GET" path="/members">Просмотр зарегистрированных участников.</operation>
+    <operation method="POST" path="/members">Регистрация участника.</operation>
+    <operation method="GET" path="/members/{member_id}/loans">Просмотр текущих и завершённых выдач участника.</operation>
+    <operation method="GET" path="/games/{game_id}/queue">Просмотр активной очереди на игру.</operation>
+    <operation method="POST" path="/reservations">Добавление участника в очередь на игру.</operation>
+    <operation method="POST" path="/reservations/{reservation_id}/cancel">Отмена активного бронирования.</operation>
+    <operation method="POST" path="/loans">Выдача экземпляра с учётом очереди и срока возврата.</operation>
+    <operation method="POST" path="/loans/{loan_id}/return">Закрытие выдачи. Признак damaged отправляет экземпляр на обслуживание.</operation>
+    <operation method="GET" path="/reports/overdue">Список открытых просроченных выдач.</operation>
+    <operation method="GET" path="/reports/popularity">Рейтинг игр по числу выдач за период. Обе граничные даты включены.</operation>
+    <documentation>Интерактивная документация Swagger UI доступна по /docs, схема OpenAPI — по /openapi.json.</documentation>
+  </api>
+  <technologies>
+    <language>Python 3.</language>
+    <framework>FastAPI и Pydantic. Локальный запуск через Uvicorn.</framework>
+    <database>SQLite.</database>
+    <data-access>Модуль sqlite3 выполняет параметризованные SQL-запросы. При открытии соединения включается проверка внешних ключей.</data-access>
+    <storage>Данные хранятся на машине приложения в data/club.db. Скрипт init_db.py создаёт схему из sql/schema.sql и при запуске с --seed загружает sql/seed.sql.</storage>
+  </technologies>
+  <testing>
+    <test-data>Две игры, по два экземпляра каждой и три участника. Тесты pytest используют отдельные временные базы.</test-data>
+    <scenario>
+      <action>Два запроса одновременно пытаются выдать один экземпляр.</action>
+      <expected>Создаётся одна выдача. Второй запрос получает отказ.</expected>
+    </scenario>
+    <scenario>
+      <action>Два участника бронируют одну игру. Сотрудник пытается выдать её второму, затем отменяет первое бронирование и повторяет выдачу.</action>
+      <expected>Первая попытка отклоняется. После отмены второй участник становится первым, выдача создаётся, его бронирование закрывается.</expected>
+    </scenario>
+    <scenario>
+      <action>Участник повторно бронирует игру, на которую уже стоит в очереди.</action>
+      <expected>Повторное активное бронирование отклоняется.</expected>
+    </scenario>
+    <scenario>
+      <action>При оформлении выдачи возникает ошибка при обновлении бронирования.</action>
+      <expected>Выдача не сохраняется, бронирование остаётся в очереди.</expected>
+    </scenario>
+    <scenario>
+      <action>Сотрудник принимает повреждённый экземпляр и позже возвращает его в оборот.</action>
+      <expected>Выдача закрывается. Экземпляр недоступен для выдачи до окончания обслуживания.</expected>
+    </scenario>
+    <scenario>
+      <action>Запросить список просрочек в день срока возврата и на следующий день при открытой выдаче.</action>
+      <expected>В день срока выдачи в списке нет. На следующий день она появляется.</expected>
+    </scenario>
+    <scenario>
+      <action>Построить рейтинг за период с выдачами на обеих границах и за его пределами.</action>
+      <expected>Внутри периода учитываются выдачи всех экземпляров игры. Выдачи за пределами периода исключены.</expected>
+    </scenario>
+    <scenario>
+      <action>Добавить выдачу с недопустимой датой или ссылкой на отсутствующего участника.</action>
+      <expected>База отклоняет запись.</expected>
+    </scenario>
+  </testing>
+  <transactions>
+    <transaction>
+      <name>Выдача экземпляра</name>
+      <step>Открыть транзакцию записи через BEGIN IMMEDIATE.</step>
+      <step>Проверить срок возврата, участника, состояние экземпляра, отсутствие открытой выдачи и порядок очереди.</step>
+      <step>Создать выдачу. При выдаче по бронированию пометить его выполненным.</step>
+      <step>Зафиксировать изменения через COMMIT.</step>
+      <on-error>Выполнить ROLLBACK, если транзакция начата. Выдача и изменения бронирования сохраняются вместе.</on-error>
+    </transaction>
+    <transaction>
+      <name>Возврат экземпляра</name>
+      <step>Открыть транзакцию записи и проверить, что выдача открыта.</step>
+      <step>Записать фактическую дату возврата. Если экземпляр повреждён, перевести его на обслуживание.</step>
+      <step>Зафиксировать изменения через COMMIT.</step>
+      <on-error>Выполнить ROLLBACK, если транзакция начата. Изменения даты возврата и состояния экземпляра отменяются вместе.</on-error>
+    </transaction>
+  </transactions>
+</specification>

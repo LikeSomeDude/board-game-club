@@ -1,0 +1,7 @@
+%% ER-диаграмма по планируемым связям предметной области.
+erDiagram
+    games ||--o{ copies : contains
+    games ||--o{ reservations : requested_for
+    members ||--o{ reservations : creates
+    members ||--o{ loans : borrows
+    copies ||--o{ loans : issued_in
