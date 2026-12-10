@@ -5,5 +5,6 @@ __pycache__/
 .coverage
 htmlcov/
 data/*.db
+!data/club.db
 data/*.db-*
 data/*.sqlite*
