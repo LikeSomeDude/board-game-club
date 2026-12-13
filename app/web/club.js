@@ -161,13 +161,10 @@ async function loadData() {
   copies = allCopies;
   freeCopies = available;
   loans = history.filter(loan => loan.returned_on === null);
-  people.sort((a, b) => a.name.localeCompare(b.name, "ru"));
-  const nameCounts = new Map();
-  for (const person of people) nameCounts.set(person.name, (nameCounts.get(person.name) ?? 0) + 1);
+  people.sort((a, b) => a.name.localeCompare(b.name, "ru") || a.id - b.id);
   member.replaceChildren(new Option("Выбери участника", ""));
   for (const person of people) {
-    const label = nameCounts.get(person.name) > 1 ? `${person.name} (№${person.id})` : person.name;
-    member.add(new Option(label, person.id));
+    member.add(new Option(`${person.name} · №${person.id}`, person.id));
   }
   member.value = memberId;
   if (!member.value) loans = [];
