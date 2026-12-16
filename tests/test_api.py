@@ -1,14 +1,23 @@
 from datetime import date
 
+import pytest
 from fastapi.testclient import TestClient
 
-from app import db, routes
+from app import auth, db, routes
 from app.main import app
 
 
-def test_queue_return_and_maintenance(database):
+@pytest.fixture
+def admin_login(database):
+    password = "test-admin-passphrase"
+    auth.create_account("admin", password, "admin")
+    return {"username": "admin", "password": password}
+
+
+def test_queue_return_and_maintenance(admin_login):
     today = date.today().isoformat()
     with TestClient(app) as client:
+        assert client.post("/auth/login", json=admin_login).status_code == 200
         assert len(client.get("/games").json()) == 2
         for member_id in (1, 2):
             assert client.post("/reservations", json={"game_id": 1, "member_id": member_id}).status_code == 201
@@ -38,8 +47,9 @@ def test_queue_return_and_maintenance(database):
         assert report.json()[0]["loan_count"] == 2
 
 
-def test_catalog_validation(database):
+def test_catalog_validation(admin_login):
     with TestClient(app) as client:
+        assert client.post("/auth/login", json=admin_login).status_code == 200
         assert client.post("/games", json={"title": "   "}).status_code == 422
         assert client.post("/games", json={"title": "Шахматы"}).status_code == 201
         assert len(client.get("/games", params={"title": "ШАХ"}).json()) == 1
@@ -48,7 +58,7 @@ def test_catalog_validation(database):
         assert client.post("/members", json={"name": "Ирина"}).status_code == 201
 
 
-def test_open_loan_becomes_overdue_the_day_after_due_date(database, monkeypatch):
+def test_open_loan_becomes_overdue_the_day_after_due_date(admin_login, monkeypatch):
     class ReportDate(date):
         current = date(2026, 12, 9)
 
@@ -67,6 +77,7 @@ def test_open_loan_becomes_overdue_the_day_after_due_date(database, monkeypatch)
         )
 
     with TestClient(app) as client:
+        assert client.post("/auth/login", json=admin_login).status_code == 200
         on_due_date = client.get("/reports/overdue")
         assert on_due_date.status_code == 200
         assert on_due_date.json() == []
@@ -77,7 +88,7 @@ def test_open_loan_becomes_overdue_the_day_after_due_date(database, monkeypatch)
         assert [loan["copy_id"] for loan in next_day.json()] == [1]
 
 
-def test_popularity_counts_both_period_boundaries_and_excludes_other_dates(database):
+def test_popularity_counts_both_period_boundaries_and_excludes_other_dates(admin_login):
     with db.connect() as connection:
         connection.executemany(
             """
@@ -94,8 +105,63 @@ def test_popularity_counts_both_period_boundaries_and_excludes_other_dates(datab
         )
 
     with TestClient(app) as client:
+        assert client.post("/auth/login", json=admin_login).status_code == 200
         report = client.get(
             "/reports/popularity", params={"start": "2026-12-02", "end": "2026-12-04"}
         )
         assert report.status_code == 200
         assert [(row["game_id"], row["loan_count"]) for row in report.json()] == [(1, 2), (2, 1)]
+
+
+def test_member_can_only_read_own_loans_and_reservations(database, admin_login):
+    password = "test-member-passphrase"
+    auth.create_account("member", password, "member", member_id=1)
+    with db.connect() as connection:
+        connection.executemany(
+            "INSERT INTO loans (copy_id, member_id, issued_on, due_on) VALUES (?, ?, '2026-12-01', '2026-12-10')",
+            [(1, 1), (2, 2)],
+        )
+        connection.executemany(
+            "INSERT INTO reservations (game_id, member_id) VALUES (?, ?)",
+            [(1, 1), (2, 2)],
+        )
+
+    with TestClient(app) as client:
+        assert client.get("/me").status_code == 401
+        assert client.get("/members").status_code == 401
+        assert client.post("/auth/login", json={"username": "member", "password": "wrong"}).status_code == 401
+        login = client.post("/auth/login", json={"username": "member", "password": password})
+        assert login.json() == {"role": "member"}
+        assert "HttpOnly" in login.headers["set-cookie"]
+        session = client.cookies.get(auth.SESSION_COOKIE)
+
+        dashboard = client.get("/me", params={"member_id": 2}).json()
+        assert dashboard["member_id"] == 1
+        assert [row["inventory_number"] for row in dashboard["loans"]] == ["BG-001"]
+        assert dashboard["loans"][0]["due_on"] == "2026-12-10"
+        assert [row["title"] for row in dashboard["reservations"]] == [dashboard["loans"][0]["title"]]
+        assert client.get("/members/2/loans").status_code == 403
+        assert client.get("/members").status_code == 403
+        assert client.get("/games/2/queue").status_code == 403
+        assert client.post("/loans", json={"copy_id": 3, "member_id": 1, "due_on": "2026-12-20"}).status_code == 403
+        assert client.post("/loans/1/return", json={}).status_code == 403
+
+        assert client.post("/auth/logout").status_code == 204
+        client.cookies.set(auth.SESSION_COOKIE, session)
+        assert client.get("/me").status_code == 401
+        client.cookies.clear()
+        assert client.post("/auth/login", json=admin_login).status_code == 200
+        assert client.get("/members/2/loans").status_code == 200
+        assert client.get("/me").status_code == 403
+        assert client.post("/loans/1/return", json={}, headers={"Origin": "https://example.com"}).status_code == 403
+
+
+def test_existing_database_gets_account_tables_without_losing_club_data(database):
+    with db.connect() as connection:
+        connection.execute("DROP TABLE sessions")
+        connection.execute("DROP TABLE accounts")
+    with TestClient(app) as client:
+        assert client.get("/").status_code == 200
+        with db.connect() as connection:
+            assert connection.execute("SELECT COUNT(*) FROM members").fetchone()[0] == 3
+            assert connection.execute("SELECT COUNT(*) FROM accounts").fetchone()[0] == 0

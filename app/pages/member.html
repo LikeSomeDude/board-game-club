@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Личный кабинет настольного клуба</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/assets/club.css">
+  <script src="/assets/account.js" defer></script>
+</head>
+<body>
+  <main>
+    <header class="page-header">
+      <h1>Личный кабинет</h1>
+      <button id="logout" type="button" class="secondary">Выйти</button>
+    </header>
+    <p class="member-panel" id="member-name">Загрузка…</p>
+    <p id="account-message" role="status" hidden></p>
+    <div class="workspace" id="member-workspace" hidden>
+      <section class="panel" aria-labelledby="my-loans-heading">
+        <h2 id="my-loans-heading">Мои выдачи</h2>
+        <p id="my-loans-empty" class="muted" hidden>Выдач пока нет.</p>
+        <ul class="loan-list" id="my-loans"></ul>
+      </section>
+      <section class="panel" aria-labelledby="my-reservations-heading">
+        <h2 id="my-reservations-heading">Мои брони</h2>
+        <p id="my-reservations-empty" class="muted" hidden>Бронирований пока нет.</p>
+        <ul class="loan-list" id="my-reservations"></ul>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

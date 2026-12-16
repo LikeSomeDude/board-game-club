@@ -8,3 +8,4 @@ data/*.db
 !data/club.db
 data/*.db-*
 data/*.sqlite*
+/data/local-login.txt

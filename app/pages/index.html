@@ -7,12 +7,16 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/assets/club.css">
   <script src="/assets/club.js" defer></script>
+  <script src="/assets/account.js" defer></script>
 </head>
 <body>
   <main>
     <header class="page-header">
       <h1>Настольный клуб</h1>
-      <a href="/docs">Документация API</a>
+      <div class="account-actions">
+        <a href="/docs">Документация API</a>
+        <button id="logout" type="button" class="secondary">Выйти</button>
+      </div>
     </header>
 
     <section class="member-panel" aria-label="Выбор участника">

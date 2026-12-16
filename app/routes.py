@@ -3,12 +3,13 @@
 from datetime import date
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Path
+from fastapi import APIRouter, Depends, Path
 
 from app import db, schemas, services
+from app.auth import require_admin
 
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_admin)])
 RecordId = Annotated[int, Path(gt=0, le=2**63 - 1)]
 
 

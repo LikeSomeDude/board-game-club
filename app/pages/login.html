@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Вход в настольный клуб</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/assets/club.css">
+  <script src="/assets/account.js" defer></script>
+</head>
+<body>
+  <main class="login-page">
+    <h1>Настольный клуб</h1>
+    <section class="panel" aria-labelledby="login-heading">
+      <h2 id="login-heading">Вход</h2>
+      <form id="login-form" method="post">
+        <div class="login-fields">
+          <label>Логин
+            <input name="username" autocomplete="username" required maxlength="48">
+          </label>
+          <label>Пароль
+            <input name="password" type="password" autocomplete="current-password" required maxlength="128">
+          </label>
+        </div>
+        <p id="account-message" role="status" hidden></p>
+        <button type="submit">Войти</button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

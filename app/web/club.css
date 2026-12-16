@@ -114,3 +114,11 @@ button:disabled, select:disabled, input:disabled { opacity: .56; cursor: default
 @media (max-width: 370px) {
   .fields { grid-template-columns: 1fr; }
 }
+
+.account-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.login-page { max-width: 470px; }
+.login-page h1 { margin-bottom: 26px; }
+.login-fields { display: grid; gap: 13px; margin-bottom: 16px; }
+.login-fields input { margin-top: 5px; }
+#account-message { margin-bottom: 12px; }
+#account-message.error { color: #802f24; }

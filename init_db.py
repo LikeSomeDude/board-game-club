@@ -12,9 +12,10 @@ def initialize(path, *, seed=False):
     path.parent.mkdir(parents=True, exist_ok=True)
     sql_dir = Path(__file__).resolve().parent / "sql"
     schema = (sql_dir / "schema.sql").read_text(encoding="utf-8-sig")
+    accounts = (sql_dir / "accounts.sql").read_text(encoding="utf-8-sig")
     sample_data = (sql_dir / "seed.sql").read_text(encoding="utf-8-sig") if seed else ""
     with db.connect(path, create=True) as connection:
-        connection.executescript(f"BEGIN IMMEDIATE;\n{schema}\n{sample_data}\nCOMMIT;")
+        connection.executescript(f"BEGIN IMMEDIATE;\n{schema}\n{accounts}\n{sample_data}\nCOMMIT;")
 
 
 if __name__ == "__main__":
