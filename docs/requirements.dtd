@@ -1,4 +1,4 @@
-<!ELEMENT specification (description, data, roles, api, technologies, testing, transactions)>
+<!ELEMENT specification (description, data, roles, ui, api, technologies, testing, transactions)>
 <!ATTLIST specification version CDATA #REQUIRED
                         status (pending-approval|approved) #REQUIRED>
 
@@ -24,6 +24,9 @@
 <!ELEMENT role (name, responsibility, user-count)>
 <!ELEMENT responsibility (#PCDATA)>
 <!ELEMENT user-count (#PCDATA)>
+
+<!ELEMENT ui (screen+)>
+<!ELEMENT screen (name, action+)>
 
 <!ELEMENT api (operation+, documentation)>
 <!ELEMENT operation (#PCDATA)>

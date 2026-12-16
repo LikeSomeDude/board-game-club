@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE specification SYSTEM "requirements.dtd">
-<specification version="1.0" status="pending-approval">
+<specification version="1.1" status="pending-approval">
   <description>
     <name>Учёт выдачи и бронирования настольных игр в студенческом клубе</name>
-    <domain>Сотрудник клуба ведёт каталог игр и физических экземпляров, регистрирует участников, оформляет бронирования, выдачу, возврат и обслуживание экземпляров. История выдач используется для отчётов о просрочках и популярности игр.</domain>
+    <domain>Администратор клуба ведёт каталог игр и экземпляров, регистрирует участников, оформляет бронирования, выдачу, возврат и обслуживание экземпляров. Участники входят в личный кабинет, где видят свои выдачи, сроки возврата и бронирования. История выдач используется для отчётов о просрочках и популярности игр.</domain>
   </description>
   <data>
     <entities>
@@ -79,6 +79,36 @@
           <constraint>Допустимые значения — queued (в очереди), fulfilled (выполнено) и cancelled (отменено). По умолчанию — queued.</constraint>
         </field>
       </entity>
+      <entity table="accounts">
+        <label>Учётная запись</label>
+        <field column="id" type="integer" required="yes">
+          <constraint>Первичный ключ, уникальный в таблице.</constraint>
+        </field>
+        <field column="username" type="text" required="yes">
+          <constraint>Уникальный логин. После удаления пробелов по краям и перевода в нижний регистр содержит 3–48 латинских букв, цифр, точек, дефисов или подчёркиваний.</constraint>
+        </field>
+        <field column="password_hash" type="text" required="yes">
+          <constraint>Хранятся соль и хеш scrypt. Пароль при создании учётной записи должен содержать 12–128 символов.</constraint>
+        </field>
+        <field column="role" type="enum" required="yes">
+          <constraint>Допустимые значения — admin (администратор) и member (участник).</constraint>
+        </field>
+        <field column="member_id" type="integer" required="no" references="members">
+          <constraint>Уникальная ссылка на участника, обязательная для роли member. Для роли admin должна быть NULL.</constraint>
+        </field>
+      </entity>
+      <entity table="sessions">
+        <label>Сеанс входа</label>
+        <field column="token_hash" type="text" required="yes">
+          <constraint>Первичный ключ. Хранится хеш SHA-256 случайного токена сеанса.</constraint>
+        </field>
+        <field column="account_id" type="integer" required="yes" references="accounts">
+          <constraint>Внешний ключ на существующую учётную запись. При её удалении сеансы удаляются.</constraint>
+        </field>
+        <field column="expires_at" type="integer" required="yes">
+          <constraint>Момент окончания сеанса в секундах Unix. При входе устанавливается срок в восемь часов.</constraint>
+        </field>
+      </entity>
     </entities>
     <integrity>
       <rule>Все внешние ключи указывают на существующие записи.</rule>
@@ -91,19 +121,43 @@
   </data>
   <roles>
     <role>
-      <name>Сотрудник клуба</name>
-      <responsibility>Ведёт каталог и список участников, оформляет бронирования, выдачи и возвраты, меняет состояние экземпляров и просматривает отчёты. Участники клуба обращаются к сотруднику.</responsibility>
+      <name>Администратор</name>
+      <responsibility>Ведёт каталог и список участников, оформляет бронирования, выдачи и возвраты, меняет состояние экземпляров и просматривает отчёты.</responsibility>
       <user-count>1–2 пользователя.</user-count>
     </role>
+    <role>
+      <name>Участник клуба</name>
+      <responsibility>Просматривает свои выдачи, сроки возврата и бронирования в личном кабинете. Запрашивает выдачу и бронирование у администратора.</responsibility>
+      <user-count>До одной учётной записи на зарегистрированного участника. Количество участников зависит от состава клуба.</user-count>
+    </role>
   </roles>
+  <ui>
+    <screen>
+      <name>Вход</name>
+      <action>Пользователь вводит логин и пароль. После входа открывается страница его роли. Учётные записи создаются отдельно скриптом manage_users.py.</action>
+    </screen>
+    <screen>
+      <name>Страница администратора</name>
+      <action>Администратор вводит имя нового участника. База присваивает ему номер. В списке выбора появляется имя с номером. Регистрация в клубе и создание учётной записи для входа — отдельные операции.</action>
+      <action>Администратор выбирает существующую игру и вводит уникальный инвентарный номер. Новый экземпляр получает состояние usable и отображается среди свободных экземпляров выбранной игры. При повторном номере страница показывает ошибку.</action>
+      <action>Администратор выбирает участника по имени и номеру, игру, свободный экземпляр и срок возврата. На этой же странице можно закрыть открытую выдачу выбранного участника.</action>
+    </screen>
+    <screen>
+      <name>Личный кабинет участника</name>
+      <action>Участник видит только собственные выдачи, сроки возврата и бронирования. Сервер определяет участника по сеансу входа.</action>
+    </screen>
+  </ui>
   <api>
+    <operation method="POST" path="/auth/login">Проверка логина и пароля, создание сеанса и установка cookie. Ответ содержит роль.</operation>
+    <operation method="POST" path="/auth/logout">Завершение сеанса и удаление cookie.</operation>
+    <operation method="GET" path="/me">Только для участника. Возвращает данные его личного кабинета.</operation>
     <operation method="GET" path="/games">Просмотр и поиск игр по названию. Для каждой игры возвращаются число исправных свободных экземпляров и длина очереди.</operation>
     <operation method="POST" path="/games">Добавление игры.</operation>
     <operation method="GET" path="/copies">Просмотр экземпляров с фильтром по состоянию.</operation>
-    <operation method="POST" path="/copies">Регистрация экземпляра по игре и инвентарному номеру.</operation>
+    <operation method="POST" path="/copies">Регистрация экземпляра по ID существующей игры и инвентарному номеру. При повторном номере возвращается 409.</operation>
     <operation method="PATCH" path="/copies/{copy_id}">Перевод свободного экземпляра на обслуживание или возврат в оборот.</operation>
     <operation method="GET" path="/members">Просмотр зарегистрированных участников.</operation>
-    <operation method="POST" path="/members">Регистрация участника.</operation>
+    <operation method="POST" path="/members">Регистрация участника по имени. Ответ содержит присвоенный ID и имя.</operation>
     <operation method="GET" path="/members/{member_id}/loans">Просмотр текущих и завершённых выдач участника.</operation>
     <operation method="GET" path="/games/{game_id}/queue">Просмотр активной очереди на игру.</operation>
     <operation method="POST" path="/reservations">Добавление участника в очередь на игру.</operation>
@@ -112,17 +166,29 @@
     <operation method="POST" path="/loans/{loan_id}/return">Закрытие выдачи. Признак damaged отправляет экземпляр на обслуживание.</operation>
     <operation method="GET" path="/reports/overdue">Список открытых просроченных выдач.</operation>
     <operation method="GET" path="/reports/popularity">Рейтинг игр по числу выдач за период. Обе граничные даты включены.</operation>
-    <documentation>Интерактивная документация Swagger UI доступна по /docs, схема OpenAPI — по /openapi.json.</documentation>
+    <documentation>Операции с каталогом, участниками, выдачами, бронированиями и отчётами требуют роли администратора. Интерактивная документация Swagger UI доступна по /docs, схема OpenAPI — по /openapi.json.</documentation>
   </api>
   <technologies>
     <language>Python 3.</language>
     <framework>FastAPI и Pydantic. Локальный запуск через Uvicorn.</framework>
     <database>SQLite.</database>
     <data-access>Модуль sqlite3 выполняет параметризованные SQL-запросы. При открытии соединения включается проверка внешних ключей.</data-access>
-    <storage>Данные хранятся на машине приложения в data/club.db. Скрипт init_db.py создаёт схему из sql/schema.sql и при запуске с --seed загружает sql/seed.sql.</storage>
+    <storage>Данные хранятся на машине приложения в data/club.db. Скрипт init_db.py создаёт таблицы из sql/schema.sql и sql/accounts.sql. При запуске с --seed он загружает sql/seed.sql.</storage>
   </technologies>
   <testing>
     <test-data>Две игры, по два экземпляра каждой и три участника. Тесты pytest используют отдельные временные базы.</test-data>
+    <scenario>
+      <action>Администратор добавляет участника с именем, которое уже встречается в списке.</action>
+      <expected>В списке есть оба участника с разными номерами. Нового участника можно выбрать для выдачи.</expected>
+    </scenario>
+    <scenario>
+      <action>Администратор добавляет экземпляр существующей игры, затем повторяет операцию с тем же инвентарным номером.</action>
+      <expected>Свободных экземпляров становится на один больше. Повторный номер отклоняется, и количество экземпляров не изменяется.</expected>
+    </scenario>
+    <scenario>
+      <action>Участник входит в личный кабинет и пытается открыть данные другого участника или выполнить операцию администратора.</action>
+      <expected>В личном кабинете видны только собственные выдачи со сроками возврата и бронирования. Запросы к административным операциям отклоняются.</expected>
+    </scenario>
     <scenario>
       <action>Два запроса одновременно пытаются выдать один экземпляр.</action>
       <expected>Создаётся одна выдача. Второй запрос получает отказ.</expected>

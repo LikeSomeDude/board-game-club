@@ -78,6 +78,13 @@ button:disabled, select:disabled, input:disabled { opacity: .56; cursor: default
 #notice.error { background: #faede7; border-color: #e8cdc1; color: #802f24; }
 #retry { margin-bottom: 14px; }
 
+.registration { margin-bottom: 18px; }
+.registration summary { color: var(--accent); cursor: pointer; font-weight: 650; }
+.registration .workspace { margin-top: 16px; }
+.registration fieldset { min-width: 0; border: 0; padding: 0; margin: 0; }
+.registration label { margin-bottom: 5px; }
+.registration button { margin-top: 12px; }
+
 .game-list, .loan-list { list-style: none; padding: 0; margin: 12px 0 0; }
 .game-list li + li, .loan-list li + li { border-top: 1px solid #e8e8df; }
 .game-button {

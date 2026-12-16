@@ -11,6 +11,13 @@ const notice = document.querySelector("#notice");
 const retry = document.querySelector("#retry");
 const gameTemplate = document.querySelector("#game-row");
 const loanTemplate = document.querySelector("#loan-row");
+const memberForm = document.querySelector("#member-form");
+const memberFields = document.querySelector("#member-fields");
+const memberName = document.querySelector("#member-name");
+const copyForm = document.querySelector("#copy-form");
+const copyFields = document.querySelector("#copy-fields");
+const copyGame = document.querySelector("#copy-game");
+const inventoryNumber = document.querySelector("#inventory-number");
 
 let games = [];
 let copies = [];
@@ -127,7 +134,7 @@ function renderLoans() {
     button.disabled = busy || !ready;
     button.setAttribute("aria-label", `Вернуть ${title}, ${item?.inventory_number ?? loan.copy_id}`);
     button.addEventListener("click", () => {
-      void changeLoan(`/loans/${loan.id}/return`, {}, `Возврат оформлен: ${title}.`);
+      void changeData(`/loans/${loan.id}/return`, {}, () => `Возврат оформлен: ${title}.`);
     });
     return row;
   }));
@@ -143,6 +150,8 @@ function renderLoans() {
 function render() {
   member.disabled = busy || !ready;
   search.disabled = busy || !ready;
+  memberFields.disabled = busy || !ready;
+  copyFields.disabled = busy || !ready || !games.length;
   renderCatalog();
   renderIssue();
   renderLoans();
@@ -168,6 +177,13 @@ async function loadData() {
   }
   member.value = memberId;
   if (!member.value) loans = [];
+
+  const gameId = copyGame.value;
+  copyGame.replaceChildren(new Option(games.length ? "Выбери игру" : "Каталог пуст", ""));
+  for (const game of [...games].sort((a, b) => a.title.localeCompare(b.title, "ru"))) {
+    copyGame.add(new Option(game.title, game.id));
+  }
+  copyGame.value = games.some(game => String(game.id) === gameId) ? gameId : "";
 }
 
 async function refresh(successMessage = "") {
@@ -189,20 +205,21 @@ async function refresh(successMessage = "") {
   }
 }
 
-async function changeLoan(path, payload, successMessage) {
+async function changeData(path, payload, onSuccess) {
   if (busy || !ready) return;
   busy = true;
   showNotice("");
   render();
+  let result;
   try {
-    await request(path, payload);
+    result = await request(path, payload);
   } catch (error) {
     busy = false;
     render();
     showNotice(error.message, true);
     return;
   }
-  await refresh(successMessage);
+  await refresh(onSuccess(result));
 }
 
 member.addEventListener("change", () => {
@@ -217,11 +234,31 @@ document.querySelector("#issue-form").addEventListener("submit", event => {
   event.preventDefault();
   if (issue.disabled) return;
   const title = games.find(game => game.id === selectedGameId).title;
-  void changeLoan("/loans", {
+  void changeData("/loans", {
     copy_id: Number(copy.value),
     member_id: Number(member.value),
     due_on: due.value,
-  }, `Выдача оформлена: ${title}.`);
+  }, () => `Выдача оформлена: ${title}.`);
+});
+
+memberForm.addEventListener("submit", event => {
+  event.preventDefault();
+  void changeData("/members", { name: memberName.value.trim() }, person => {
+    memberForm.reset();
+    return `Участник добавлен: ${person.name} · №${person.id}.`;
+  });
+});
+
+copyForm.addEventListener("submit", event => {
+  event.preventDefault();
+  const title = copyGame.selectedOptions[0].textContent;
+  void changeData("/copies", {
+    game_id: Number(copyGame.value),
+    inventory_number: inventoryNumber.value.trim(),
+  }, item => {
+    inventoryNumber.value = "";
+    return `Экземпляр добавлен: ${title} · ${item.inventory_number}.`;
+  });
 });
 
 void refresh();

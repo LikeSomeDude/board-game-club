@@ -28,6 +28,37 @@
     <div id="notice" role="status" hidden></div>
     <button id="retry" class="secondary" type="button" hidden>Обновить данные</button>
 
+    <details class="panel registration">
+      <summary>Добавить участника или экземпляр</summary>
+      <div class="workspace">
+        <form id="member-form">
+          <fieldset id="member-fields" disabled>
+            <label for="member-name">Имя участника</label>
+            <input id="member-name" name="name" required pattern=".*\S.*">
+            <button type="submit">Добавить участника</button>
+          </fieldset>
+        </form>
+
+        <form id="copy-form">
+          <fieldset id="copy-fields" disabled>
+            <div class="fields">
+              <div>
+                <label for="copy-game">Игра</label>
+                <select id="copy-game" name="game_id" required>
+                  <option value="">Выбери игру</option>
+                </select>
+              </div>
+              <div>
+                <label for="inventory-number">Инвентарный номер</label>
+                <input id="inventory-number" name="inventory_number" required pattern=".*\S.*">
+              </div>
+            </div>
+            <button type="submit">Добавить экземпляр</button>
+          </fieldset>
+        </form>
+      </div>
+    </details>
+
     <div class="workspace">
       <section class="panel catalog" aria-labelledby="catalog-heading">
         <h2 id="catalog-heading">Каталог игр</h2>
