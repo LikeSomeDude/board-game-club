@@ -18,14 +18,20 @@ const copyForm = document.querySelector("#copy-form");
 const copyFields = document.querySelector("#copy-fields");
 const copyGame = document.querySelector("#copy-game");
 const inventoryNumber = document.querySelector("#inventory-number");
+const memberFilters = document.querySelector("#member-filters");
+const catalogFilters = document.querySelector("#catalog-filters");
+const loanCount = document.querySelector("#loan-count");
 
 let games = [];
+let catalogGames = [];
 let copies = [];
 let freeCopies = [];
 let loans = [];
 let selectedGameId = null;
 let ready = false;
 let busy = false;
+let memberQuery = "";
+let catalogQuery = "";
 
 const dates = new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeZone: "UTC" });
 
@@ -71,7 +77,7 @@ function showNotice(message, error = false) {
 
 function renderCatalog() {
   const query = search.value.trim().toLocaleLowerCase("ru");
-  const visibleGames = games.filter(game => game.title.toLocaleLowerCase("ru").includes(query));
+  const visibleGames = catalogGames.filter(game => game.title.toLocaleLowerCase("ru").includes(query));
   gamesList.replaceChildren(...visibleGames.map(game => {
     const row = gameTemplate.content.cloneNode(true);
     const button = row.querySelector("button");
@@ -150,6 +156,9 @@ function renderLoans() {
 function render() {
   member.disabled = busy || !ready;
   search.disabled = busy || !ready;
+  for (const form of [memberFilters, catalogFilters]) {
+    form.querySelector("fieldset").disabled = busy || !ready;
+  }
   memberFields.disabled = busy || !ready;
   copyFields.disabled = busy || !ready || !games.length;
   renderCatalog();
@@ -159,23 +168,26 @@ function render() {
 
 async function loadData() {
   const memberId = member.value;
-  const [catalog, allCopies, available, people, history] = await Promise.all([
+  const [catalog, filteredGames, allCopies, available, people, history] = await Promise.all([
     request("/games"),
+    catalogQuery ? request(`/games?${catalogQuery}`) : Promise.resolve(null),
     request("/copies"),
     request("/copies?available_only=true"),
-    request("/members"),
+    request(memberQuery ? `/members?${memberQuery}` : "/members"),
     memberId ? request(`/members/${memberId}/loans`) : Promise.resolve([]),
   ]);
   games = catalog;
+  catalogGames = filteredGames ?? games;
+  if (!catalogGames.some(game => game.id === selectedGameId)) selectedGameId = null;
   copies = allCopies;
   freeCopies = available;
   loans = history.filter(loan => loan.returned_on === null);
   people.sort((a, b) => a.name.localeCompare(b.name, "ru") || a.id - b.id);
-  member.replaceChildren(new Option("Выбери участника", ""));
+  member.replaceChildren(new Option(people.length ? "Выбери участника" : "Участники не найдены", ""));
   for (const person of people) {
     member.add(new Option(`${person.name} · №${person.id}`, person.id));
   }
-  member.value = memberId;
+  member.value = people.some(person => String(person.id) === memberId) ? memberId : "";
   if (!member.value) loans = [];
 
   const gameId = copyGame.value;
@@ -226,6 +238,32 @@ member.addEventListener("change", () => {
   loans = [];
   void refresh();
 });
+for (const form of [memberFilters, catalogFilters]) {
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    if (busy || !ready) return;
+    const params = new URLSearchParams();
+    for (const [name, value] of new FormData(form)) {
+      if (value !== "") params.set(name, value);
+    }
+    if (form === memberFilters) {
+      if (params.has(loanCount.name)) params.set(loanCount.name, String(loanCount.valueAsNumber));
+      memberQuery = params.toString();
+    } else {
+      catalogQuery = params.toString();
+    }
+    void refresh();
+  });
+  form.addEventListener("reset", () => {
+    if (busy || !ready) return;
+    if (form === memberFilters) {
+      memberQuery = "";
+    } else {
+      catalogQuery = "";
+    }
+    void refresh();
+  });
+}
 search.addEventListener("input", renderCatalog);
 copy.addEventListener("change", updateIssueButton);
 due.addEventListener("change", updateIssueButton);

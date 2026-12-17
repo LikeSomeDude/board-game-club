@@ -20,10 +20,40 @@
     </header>
 
     <section class="member-panel" aria-label="Выбор участника">
-      <label for="member">Участник клуба</label>
-      <select id="member" disabled>
-        <option value="">Загрузка участников…</option>
-      </select>
+      <div class="member-choice">
+        <label for="member">Участник клуба</label>
+        <select id="member" disabled>
+          <option value="">Загрузка участников…</option>
+        </select>
+      </div>
+      <form id="member-filters" aria-label="Фильтры участников">
+        <fieldset class="filter-fields" disabled>
+          <div>
+            <label for="loan-count">Игр на руках</label>
+            <input id="loan-count" name="open_loan_count" type="number" min="0" step="1" placeholder="Любое число">
+          </div>
+          <div>
+            <label for="overdue-filter">Просрочка</label>
+            <select id="overdue-filter" name="has_overdue">
+              <option value="">Все</option>
+              <option value="true">Есть</option>
+              <option value="false">Нет</option>
+            </select>
+          </div>
+          <div>
+            <label for="reservation-filter">Активная бронь</label>
+            <select id="reservation-filter" name="has_reservations">
+              <option value="">Все</option>
+              <option value="true">Есть</option>
+              <option value="false">Нет</option>
+            </select>
+          </div>
+          <div class="filter-actions">
+            <button type="submit">Применить</button>
+            <button type="reset" class="secondary">Сбросить</button>
+          </div>
+        </fieldset>
+      </form>
     </section>
     <div id="notice" role="status" hidden></div>
     <button id="retry" class="secondary" type="button" hidden>Обновить данные</button>
@@ -64,6 +94,30 @@
         <h2 id="catalog-heading">Каталог игр</h2>
         <label class="sr-only" for="search">Поиск по названию</label>
         <input id="search" type="search" placeholder="Поиск по названию" disabled>
+        <form id="catalog-filters" aria-label="Фильтры каталога">
+          <fieldset class="filter-fields" disabled>
+            <div>
+              <label for="free-filter">Свободные экземпляры</label>
+              <select id="free-filter" name="has_free_copies">
+                <option value="">Все</option>
+                <option value="true">Есть</option>
+                <option value="false">Нет</option>
+              </select>
+            </div>
+            <div>
+              <label for="queue-filter">Очередь</label>
+              <select id="queue-filter" name="has_queue">
+                <option value="">Все</option>
+                <option value="true">Есть</option>
+                <option value="false">Нет</option>
+              </select>
+            </div>
+            <div class="filter-actions">
+              <button type="submit">Применить</button>
+              <button type="reset" class="secondary">Сбросить</button>
+            </div>
+          </fieldset>
+        </form>
         <ul id="games" class="game-list"></ul>
         <p id="catalog-note" class="muted">Загрузка каталога…</p>
         <template id="game-row">

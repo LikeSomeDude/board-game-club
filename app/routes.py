@@ -3,7 +3,7 @@
 from datetime import date
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Path
+from fastapi import APIRouter, Depends, Path, Query
 
 from app import db, schemas, services
 from app.auth import require_admin
@@ -22,11 +22,12 @@ def add_game(payload: schemas.GameInput):
 
 
 @router.get("/games", response_model=list[schemas.CatalogGame], tags=["Каталог"])
-def list_games(title: str = ""):
+def list_games(title: str = "", has_free_copies: bool | None = None, has_queue: bool | None = None):
     with db.connect() as connection:
         rows = connection.execute(
             """
-            SELECT g.id, g.title,
+            WITH catalog AS (
+              SELECT g.id, g.title,
                 (SELECT COUNT(*) FROM copies AS c
                  WHERE c.game_id = g.id AND c.status = 'usable'
                    AND NOT EXISTS (
@@ -34,8 +35,14 @@ def list_games(title: str = ""):
                    )) AS free_copies,
                 (SELECT COUNT(*) FROM reservations AS r
                  WHERE r.game_id = g.id AND r.status = 'queued') AS queue_length
-            FROM games AS g ORDER BY g.id
-            """
+              FROM games AS g
+            )
+            SELECT * FROM catalog
+            WHERE (:free IS NULL OR (free_copies > 0) = :free)
+              AND (:queue IS NULL OR (queue_length > 0) = :queue)
+            ORDER BY id
+            """,
+            {"free": has_free_copies, "queue": has_queue},
         )
         search = title.strip().casefold()
         return [dict(row) for row in rows if search in row["title"].casefold()]
@@ -94,9 +101,36 @@ def register_member(payload: schemas.MemberInput):
 
 
 @router.get("/members", response_model=list[schemas.Member], tags=["Участники"])
-def list_members():
+def list_members(
+    open_loan_count: Annotated[int | None, Query(ge=0, le=2**63 - 1)] = None,
+    has_overdue: bool | None = None,
+    has_reservations: bool | None = None,
+):
     with db.connect() as connection:
-        return [dict(row) for row in connection.execute("SELECT * FROM members ORDER BY id")]
+        return [dict(row) for row in connection.execute(
+            """
+            SELECT m.id, m.name FROM members AS m
+            WHERE (:loan_count IS NULL OR :loan_count = (
+                SELECT COUNT(*) FROM loans AS l
+                WHERE l.member_id = m.id AND l.returned_on IS NULL
+            ))
+              AND (:overdue IS NULL OR :overdue = EXISTS (
+                SELECT 1 FROM loans AS l
+                WHERE l.member_id = m.id AND l.returned_on IS NULL AND l.due_on < :today
+            ))
+              AND (:reservations IS NULL OR :reservations = EXISTS (
+                SELECT 1 FROM reservations AS r
+                WHERE r.member_id = m.id AND r.status = 'queued'
+            ))
+            ORDER BY m.id
+            """,
+            {
+                "loan_count": open_loan_count,
+                "overdue": has_overdue,
+                "reservations": has_reservations,
+                "today": date.today().isoformat(),
+            },
+        )]
 
 
 @router.get("/members/{member_id}/loans", response_model=list[schemas.Loan], tags=["Участники"])

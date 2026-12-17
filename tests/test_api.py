@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -56,6 +56,50 @@ def test_catalog_validation(admin_login):
         assert client.post("/copies", json={"game_id": 999, "inventory_number": "NEW"}).status_code == 404
         assert client.post("/copies", json={"game_id": 1, "inventory_number": "BG-001"}).status_code == 409
         assert client.post("/members", json={"name": "Ирина"}).status_code == 201
+
+
+def test_admin_filters_members_and_catalog(admin_login):
+    today = date.today()
+    yesterday = today - timedelta(days=1)
+    with db.connect() as connection:
+        connection.execute("UPDATE copies SET status = 'maintenance' WHERE id = 2")
+        connection.executemany(
+            "INSERT INTO loans (copy_id, member_id, issued_on, due_on, returned_on) VALUES (?, ?, ?, ?, ?)",
+            [
+                (1, 1, yesterday.isoformat(), yesterday.isoformat(), None),
+                (3, 2, yesterday.isoformat(), today.isoformat(), None),
+                (4, 3, yesterday.isoformat(), yesterday.isoformat(), today.isoformat()),
+            ],
+        )
+        connection.executemany(
+            "INSERT INTO reservations (game_id, member_id, status) VALUES (?, ?, ?)",
+            [(1, 1, "queued"), (2, 2, "cancelled"), (2, 3, "fulfilled")],
+        )
+
+    with TestClient(app) as client:
+        assert client.get("/members", params={"has_overdue": True}).status_code == 401
+        assert client.post("/auth/login", json=admin_login).status_code == 200
+        members = client.get("/members", params={
+            "open_loan_count": 1, "has_overdue": True, "has_reservations": True,
+        })
+        assert [row["id"] for row in members.json()] == [1]
+        members = client.get("/members", params={"open_loan_count": 1, "has_overdue": False})
+        assert [row["id"] for row in members.json()] == [2]
+        members = client.get("/members", params={
+            "open_loan_count": 0, "has_overdue": False, "has_reservations": False,
+        })
+        assert [row["id"] for row in members.json()] == [3]
+        assert client.get("/members", params={"open_loan_count": -1}).status_code == 422
+        assert client.get("/members", params={"open_loan_count": 1.5}).status_code == 422
+
+        games = client.get("/games", params={"has_free_copies": False, "has_queue": True}).json()
+        assert [(row["id"], row["free_copies"], row["queue_length"]) for row in games] == [(1, 0, 1)]
+        games = client.get("/games", params={"has_free_copies": True, "has_queue": False}).json()
+        assert [(row["id"], row["free_copies"], row["queue_length"]) for row in games] == [(2, 1, 0)]
+        games = client.get("/games", params={"title": "ДИК", "has_free_copies": True, "has_queue": True})
+        assert games.json() == []
+        assert [row["id"] for row in client.get("/members").json()] == [1, 2, 3]
+        assert [row["id"] for row in client.get("/games").json()] == [1, 2]
 
 
 def test_open_loan_becomes_overdue_the_day_after_due_date(admin_login, monkeypatch):

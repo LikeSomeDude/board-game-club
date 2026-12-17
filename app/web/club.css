@@ -21,16 +21,18 @@ a { color: var(--accent); text-underline-offset: .22em; }
 .page-header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 27px; }
 .page-header a { font-size: .9rem; }
 .member-panel {
-  display: flex;
-  align-items: center;
-  gap: 16px;
   padding: 14px 20px;
   margin-bottom: 18px;
   border: 1px solid #d5ded2;
   border-radius: 12px;
   background: var(--selected);
 }
-.member-panel select { width: min(320px, 100%); }
+.member-choice { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
+.member-choice select { width: min(320px, 100%); }
+.filter-fields { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; min-width: 0; border: 0; padding: 0; margin: 12px 0 0; }
+.filter-fields > div { flex: 1 1 120px; }
+.filter-fields label { margin-bottom: 5px; }
+.filter-fields > .filter-actions { display: flex; flex: 0 1 auto; flex-wrap: wrap; gap: 8px; }
 .workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
 .operations { display: grid; gap: 18px; min-width: 0; }
 .panel { min-width: 0; padding: 22px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; }
