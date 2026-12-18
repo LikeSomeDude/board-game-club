@@ -21,13 +21,20 @@ const inventoryNumber = document.querySelector("#inventory-number");
 const memberFilters = document.querySelector("#member-filters");
 const catalogFilters = document.querySelector("#catalog-filters");
 const loanCount = document.querySelector("#loan-count");
+const reserve = document.querySelector("#reserve");
+const reservationsList = document.querySelector("#reservations");
+const actionTemplate = document.querySelector("#action-row");
 
 let games = [];
 let catalogGames = [];
 let copies = [];
 let freeCopies = [];
 let loans = [];
+let peopleById = new Map();
+let reservations = [];
+let overdueLoans = [];
 let selectedGameId = null;
+let focusedMemberId = "";
 let ready = false;
 let busy = false;
 let memberQuery = "";
@@ -47,9 +54,9 @@ const nextWeek = new Date();
 nextWeek.setDate(nextWeek.getDate() + 7);
 due.value = localDate(nextWeek);
 
-async function request(path, payload) {
+async function request(path, payload, method = "POST") {
   const options = payload === undefined ? {} : {
-    method: "POST",
+    method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   };
@@ -75,6 +82,87 @@ function showNotice(message, error = false) {
   notice.classList.toggle("error", error);
 }
 
+function memberLabel(id) {
+  const person = peopleById.get(id);
+  return person ? `${person.name} · №${id}` : `Участник №${id}`;
+}
+
+function actionRow(title, detail, label, onClick) {
+  const row = actionTemplate.content.cloneNode(true);
+  row.querySelector("strong").textContent = title;
+  row.querySelector("small").textContent = detail;
+  const button = row.querySelector("button");
+  button.textContent = label;
+  button.disabled = busy || !ready;
+  button.addEventListener("click", onClick);
+  return row;
+}
+
+async function openGame(gameId) {
+  selectedGameId = gameId;
+  await refresh();
+}
+
+async function openMember(memberId) {
+  focusedMemberId = String(memberId);
+  await refresh();
+}
+
+function renderAttention() {
+  const note = document.querySelector("#attention-note");
+  const groups = document.querySelector("#attention-groups");
+  note.hidden = ready;
+  note.textContent = busy ? "Загрузка сводки…" : "Сводка недоступна.";
+  groups.hidden = !ready;
+
+  const overdueRows = overdueLoans.map(loan => actionRow(
+    loan.game_title,
+    `${memberLabel(loan.member_id)} · ${loan.inventory_number} · до ${dates.format(new Date(loan.due_on))}`,
+    "К возврату",
+    async () => {
+      await openMember(loan.member_id);
+      if (ready) {
+        const row = document.getElementById(`loan-${loan.id}`);
+        (row?.querySelector("input") ?? document.querySelector("#loans-heading")).focus();
+      }
+    },
+  ));
+  const maintenanceRows = copies.filter(item => item.status === "maintenance").map(item => {
+    const title = games.find(game => game.id === item.game_id)?.title ?? `Экземпляр №${item.id}`;
+    return actionRow(title, item.inventory_number, "Вернуть в оборот", () => {
+      void changeData(
+        `/copies/${item.id}`, { status: "usable" },
+        () => `${title} · ${item.inventory_number} снова в обороте.`, "PATCH",
+      );
+    });
+  });
+  const queueRows = games.filter(game => game.free_copies > 0 && game.queue_length > 0)
+    .map(game => actionRow(
+      game.title, `Свободно: ${game.free_copies} · В очереди: ${game.queue_length}`,
+      "К очереди",
+      async () => {
+        await openGame(game.id);
+        if (ready) document.querySelector("#queue-heading").focus();
+      },
+    ));
+
+  for (const [selector, rows, emptyMessage] of [
+    ["#attention-overdue", overdueRows, "Просрочек нет."],
+    ["#attention-maintenance", maintenanceRows, "Нет экземпляров на обслуживании."],
+    ["#attention-queues", queueRows, "Нет очередей со свободными экземплярами."],
+  ]) {
+    const list = document.querySelector(selector);
+    if (rows.length) {
+      list.replaceChildren(...rows);
+    } else {
+      const empty = document.createElement("li");
+      empty.className = "muted";
+      empty.textContent = emptyMessage;
+      list.replaceChildren(empty);
+    }
+  }
+}
+
 function renderCatalog() {
   const query = search.value.trim().toLocaleLowerCase("ru");
   const visibleGames = catalogGames.filter(game => game.title.toLocaleLowerCase("ru").includes(query));
@@ -88,16 +176,56 @@ function renderCatalog() {
     const availability = row.querySelector(".availability");
     availability.textContent = game.free_copies ? `Свободно: ${game.free_copies}` : "Нет свободных";
     availability.classList.toggle("available", game.free_copies > 0);
-    button.addEventListener("click", () => {
-      selectedGameId = game.id;
-      render();
-      gamesList.querySelector('[aria-pressed="true"]')?.focus();
+    button.addEventListener("click", async () => {
+      if (game.id !== selectedGameId) await openGame(game.id);
+      if (ready) gamesList.querySelector('[aria-pressed="true"]')?.focus();
     });
     return row;
   }));
   const note = document.querySelector("#catalog-note");
   note.hidden = visibleGames.length > 0;
   note.textContent = ready ? "Игры не найдены." : "Каталог пока недоступен.";
+}
+
+function renderQueue() {
+  const game = games.find(item => item.id === selectedGameId);
+  const caption = document.querySelector("#queue-game");
+  const note = document.querySelector("#queue-note");
+  const hint = document.querySelector("#reserve-hint");
+  caption.textContent = game?.title ?? "";
+  caption.hidden = !game;
+  note.hidden = ready && !busy && reservations.length > 0;
+  if (!game) note.textContent = "Выбери игру в каталоге.";
+  else if (busy) note.textContent = "Обновление очереди…";
+  else if (!ready) note.textContent = "Очередь недоступна.";
+  else note.textContent = "Очередь пуста.";
+
+  reservationsList.replaceChildren(...(busy || !ready ? [] : reservations.map((reservation, index) => {
+    const name = memberLabel(reservation.member_id);
+    const row = actionRow(`${index + 1}. ${name}`, "", "Отменить бронь", () => {
+      void changeData(`/reservations/${reservation.id}/cancel`, {},
+        () => `Бронь отменена: ${game.title} · ${name}.`);
+    });
+    if (index === 0 && game.free_copies > 0) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "К выдаче";
+      button.addEventListener("click", async () => {
+        await openMember(reservation.member_id);
+        if (ready) (copy.disabled ? document.querySelector("#issue-heading") : copy).focus();
+      });
+      row.querySelector(".row-actions").prepend(button);
+    }
+    return row;
+  })));
+
+  const alreadyQueued = reservations.some(item => String(item.member_id) === member.value);
+  reserve.disabled = busy || !ready || !game || !member.value || alreadyQueued;
+  hint.textContent = "";
+  if (game && ready && !busy) {
+    if (!member.value) hint.textContent = "Выбери участника клуба, чтобы добавить его в очередь.";
+    else if (alreadyQueued) hint.textContent = "У выбранного участника уже есть активная бронь.";
+  }
 }
 
 function renderIssue() {
@@ -113,22 +241,32 @@ function renderIssue() {
   else if (options.length === 1) copy.value = String(options[0].id);
   copy.disabled = busy || !ready || !options.length;
   due.disabled = busy || !ready;
-  document.querySelector("#issue-hint").textContent = game?.queue_length
-    ? "Игра выдаётся первому участнику в очереди."
+  document.querySelector("#issue-hint").textContent = reservations.length && !busy && ready
+    ? `Первый в очереди: ${memberLabel(reservations[0].member_id)}.`
     : "";
   updateIssueButton();
 }
 
 function updateIssueButton() {
-  issue.disabled = busy || !ready || !member.value || !copy.value || !due.value;
+  const first = reservations[0];
+  issue.disabled = busy || !ready || !member.value || !copy.value || !due.value
+    || Boolean(first && String(first.member_id) !== member.value);
 }
 
 function renderLoans() {
+  const markedDamaged = new Set([...loansList.querySelectorAll("input:checked")]
+    .map(input => input.closest("li").id));
   loansList.replaceChildren(...loans.map(loan => {
     const row = loanTemplate.content.cloneNode(true);
     const item = copies.find(entry => entry.id === loan.copy_id);
     const game = games.find(entry => entry.id === item?.game_id);
     const title = game?.title ?? `Экземпляр №${loan.copy_id}`;
+    const entry = row.querySelector("li");
+    entry.id = `loan-${loan.id}`;
+    const damaged = row.querySelector("input");
+    damaged.checked = markedDamaged.has(entry.id);
+    damaged.disabled = busy || !ready;
+    damaged.setAttribute("aria-label", `Повреждён: ${title}, ${item?.inventory_number ?? loan.copy_id}`);
     const overdue = loan.due_on < localDate(new Date());
     row.querySelector("strong").textContent = title;
     const details = row.querySelector(".loan-details");
@@ -140,7 +278,10 @@ function renderLoans() {
     button.disabled = busy || !ready;
     button.setAttribute("aria-label", `Вернуть ${title}, ${item?.inventory_number ?? loan.copy_id}`);
     button.addEventListener("click", () => {
-      void changeData(`/loans/${loan.id}/return`, {}, () => `Возврат оформлен: ${title}.`);
+      const isDamaged = damaged.checked;
+      void changeData(`/loans/${loan.id}/return`, { damaged: isDamaged }, () => isDamaged
+        ? `Возврат оформлен: ${title}. Экземпляр на обслуживании.`
+        : `Возврат оформлен: ${title}.`);
     });
     return row;
   }));
@@ -161,41 +302,58 @@ function render() {
   }
   memberFields.disabled = busy || !ready;
   copyFields.disabled = busy || !ready || !games.length;
+  renderAttention();
   renderCatalog();
+  renderQueue();
   renderIssue();
   renderLoans();
 }
 
 async function loadData() {
-  const memberId = member.value;
-  const [catalog, filteredGames, allCopies, available, people, history] = await Promise.all([
+  const memberId = focusedMemberId || member.value;
+  const gameId = selectedGameId;
+  const [catalog, filteredGames, allCopies, available, people, filteredPeople, history,
+    queue, overdue] = await Promise.all([
     request("/games"),
     catalogQuery ? request(`/games?${catalogQuery}`) : Promise.resolve(null),
     request("/copies"),
     request("/copies?available_only=true"),
-    request(memberQuery ? `/members?${memberQuery}` : "/members"),
+    request("/members"),
+    memberQuery ? request(`/members?${memberQuery}`) : Promise.resolve(null),
     memberId ? request(`/members/${memberId}/loans`) : Promise.resolve([]),
+    gameId ? request(`/games/${gameId}/queue`) : Promise.resolve([]),
+    request("/reports/overdue"),
   ]);
   games = catalog;
   catalogGames = filteredGames ?? games;
-  if (!catalogGames.some(game => game.id === selectedGameId)) selectedGameId = null;
   copies = allCopies;
   freeCopies = available;
+  reservations = queue;
+  overdueLoans = overdue;
   loans = history.filter(loan => loan.returned_on === null);
-  people.sort((a, b) => a.name.localeCompare(b.name, "ru") || a.id - b.id);
-  member.replaceChildren(new Option(people.length ? "Выбери участника" : "Участники не найдены", ""));
-  for (const person of people) {
-    member.add(new Option(`${person.name} · №${person.id}`, person.id));
+  peopleById = new Map(people.map(person => [person.id, person]));
+  const visiblePeople = filteredPeople ?? people;
+  visiblePeople.sort((a, b) => a.name.localeCompare(b.name, "ru") || a.id - b.id);
+  member.replaceChildren(new Option(visiblePeople.length ? "Выбери участника" : "Участники не найдены", ""));
+  for (const person of visiblePeople) {
+    member.add(new Option(memberLabel(person.id), person.id));
   }
-  member.value = people.some(person => String(person.id) === memberId) ? memberId : "";
-  if (!member.value) loans = [];
+  if (focusedMemberId && peopleById.has(Number(focusedMemberId))
+    && !visiblePeople.some(person => String(person.id) === focusedMemberId)) {
+    member.add(new Option(`${memberLabel(Number(focusedMemberId))} · вне фильтра`, focusedMemberId));
+  }
+  member.value = memberId;
+  if (!member.value) {
+    member.value = "";
+    loans = [];
+  }
 
-  const gameId = copyGame.value;
+  const copyGameId = copyGame.value;
   copyGame.replaceChildren(new Option(games.length ? "Выбери игру" : "Каталог пуст", ""));
   for (const game of [...games].sort((a, b) => a.title.localeCompare(b.title, "ru"))) {
     copyGame.add(new Option(game.title, game.id));
   }
-  copyGame.value = games.some(game => String(game.id) === gameId) ? gameId : "";
+  copyGame.value = games.some(game => String(game.id) === copyGameId) ? copyGameId : "";
 }
 
 async function refresh(successMessage = "") {
@@ -217,14 +375,14 @@ async function refresh(successMessage = "") {
   }
 }
 
-async function changeData(path, payload, onSuccess) {
+async function changeData(path, payload, onSuccess, method) {
   if (busy || !ready) return;
   busy = true;
   showNotice("");
   render();
   let result;
   try {
-    result = await request(path, payload);
+    result = await request(path, payload, method);
   } catch (error) {
     busy = false;
     render();
@@ -235,6 +393,7 @@ async function changeData(path, payload, onSuccess) {
 }
 
 member.addEventListener("change", () => {
+  focusedMemberId = "";
   loans = [];
   void refresh();
 });
@@ -247,6 +406,7 @@ for (const form of [memberFilters, catalogFilters]) {
       if (value !== "") params.set(name, value);
     }
     if (form === memberFilters) {
+      focusedMemberId = "";
       if (params.has(loanCount.name)) params.set(loanCount.name, String(loanCount.valueAsNumber));
       memberQuery = params.toString();
     } else {
@@ -257,6 +417,7 @@ for (const form of [memberFilters, catalogFilters]) {
   form.addEventListener("reset", () => {
     if (busy || !ready) return;
     if (form === memberFilters) {
+      focusedMemberId = "";
       memberQuery = "";
     } else {
       catalogQuery = "";
@@ -268,6 +429,15 @@ search.addEventListener("input", renderCatalog);
 copy.addEventListener("change", updateIssueButton);
 due.addEventListener("change", updateIssueButton);
 retry.addEventListener("click", () => void refresh());
+reserve.addEventListener("click", () => {
+  if (reserve.disabled) return;
+  const game = games.find(item => item.id === selectedGameId);
+  const name = memberLabel(Number(member.value));
+  void changeData("/reservations", {
+    game_id: game.id,
+    member_id: Number(member.value),
+  }, () => `Бронь добавлена: ${game.title} · ${name}.`);
+});
 document.querySelector("#issue-form").addEventListener("submit", event => {
   event.preventDefault();
   if (issue.disabled) return;

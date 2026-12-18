@@ -19,6 +19,39 @@
       </div>
     </header>
 
+    <div id="notice" role="status" hidden></div>
+    <button id="retry" class="secondary" type="button" hidden>Обновить данные</button>
+
+    <section class="panel attention" aria-labelledby="attention-heading">
+      <h2 id="attention-heading">Что требует внимания</h2>
+      <p class="muted" id="attention-note">Загрузка сводки…</p>
+      <div class="attention-grid" id="attention-groups" hidden>
+        <section>
+          <h3>Просроченные выдачи</h3>
+          <ul id="attention-overdue" class="loan-list"></ul>
+        </section>
+        <section>
+          <h3>На обслуживании</h3>
+          <ul id="attention-maintenance" class="loan-list"></ul>
+        </section>
+        <section>
+          <h3>Очереди со свободными экземплярами</h3>
+          <ul id="attention-queues" class="loan-list"></ul>
+        </section>
+      </div>
+      <template id="action-row">
+        <li>
+          <div>
+            <strong></strong>
+            <small class="loan-details"></small>
+          </div>
+          <div class="row-actions">
+            <button type="button" class="secondary"></button>
+          </div>
+        </li>
+      </template>
+    </section>
+
     <section class="member-panel" aria-label="Выбор участника">
       <div class="member-choice">
         <label for="member">Участник клуба</label>
@@ -55,8 +88,6 @@
         </fieldset>
       </form>
     </section>
-    <div id="notice" role="status" hidden></div>
-    <button id="retry" class="secondary" type="button" hidden>Обновить данные</button>
 
     <details class="panel registration">
       <summary>Добавить участника или экземпляр</summary>
@@ -131,8 +162,17 @@
       </section>
 
       <div class="operations">
+        <section class="panel" aria-labelledby="queue-heading">
+          <h2 id="queue-heading" tabindex="-1">Очередь бронирования</h2>
+          <p id="queue-game" class="selected-game" hidden></p>
+          <p id="queue-note" class="muted">Выбери игру в каталоге.</p>
+          <ol id="reservations" class="loan-list"></ol>
+          <button type="button" id="reserve" disabled>Добавить в очередь</button>
+          <p id="reserve-hint" class="muted"></p>
+        </section>
+
         <section class="panel" aria-labelledby="issue-heading">
-          <h2 id="issue-heading">Выдача игры</h2>
+          <h2 id="issue-heading" tabindex="-1">Выдача игры</h2>
           <p id="selected-game" class="selected-game">Выбери игру в каталоге</p>
           <form id="issue-form">
             <div class="fields">
@@ -151,7 +191,7 @@
         </section>
 
         <section class="panel" aria-labelledby="loans-heading">
-          <h2 id="loans-heading">Игры на руках</h2>
+          <h2 id="loans-heading" tabindex="-1">Игры на руках</h2>
           <p class="muted" id="loans-note">Выбери участника, чтобы увидеть его выдачи.</p>
           <ul id="loans" class="loan-list"></ul>
           <template id="loan-row">
@@ -160,7 +200,10 @@
                 <strong></strong>
                 <small class="loan-details"></small>
               </div>
-              <button type="button" class="secondary">Вернуть</button>
+              <div class="return-controls">
+                <label class="damage-option"><input type="checkbox"> Повреждён</label>
+                <button type="button" class="secondary">Вернуть</button>
+              </div>
             </li>
           </template>
         </section>
